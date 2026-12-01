@@ -365,7 +365,10 @@ $("joinRoom").onclick = async () => {
       encodeURIComponent(code) + "&select=*",
       {
         method: "GET",
-        headers: headers
+        headers: {
+  apikey: SUPABASE_KEY,
+  Authorization: "Bearer " + SUPABASE_KEY
+}
       }
     );
 
