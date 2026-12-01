@@ -359,23 +359,36 @@ $("joinRoom").onclick = async () => {
   }
 
   try {
-    const result = await api(
-      `rooms?room_code=eq.${encodeURIComponent(code)}&select=*`
+    const response = await fetch(
+      SUPABASE_URL + "/rest/v1/rooms?room_code=eq." +
+      encodeURIComponent(code) + "&select=*",
+      {
+        method: "GET",
+        headers: headers
+      }
     );
 
-    if (!result || !Array.isArray(result) || result.length === 0) {
+    const text = await response.text();
+
+    if (!response.ok) {
+      throw new Error(text || "Supabase request failed");
+    }
+
+    const data = text ? JSON.parse(text) : [];
+
+    if (!data || data.length === 0) {
       return alert("Room not found. Check the room code.");
     }
 
-    const roomData = result[0];
+    const roomData = data[0];
 
     openRoom(roomData.game_state || roomData);
+
   } catch (error) {
     console.error("Join room error:", error);
     alert("Unable to join room: " + error.message);
   }
 };
-
 document.querySelectorAll("[data-tab]").forEach(button => {
   button.onclick = () => {
     document.querySelectorAll("[data-tab]").forEach(b =>
