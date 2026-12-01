@@ -367,7 +367,9 @@ async function doToss(choice) {
     decision: null
   };
 
-  tossWinner = currentRoom.toss.winner === "A"
+  const winnerSide = currentRoom.toss.winner;
+
+  tossWinner = winnerSide === "A"
     ? currentRoom.teamA
     : currentRoom.teamB;
 
@@ -377,8 +379,12 @@ async function doToss(choice) {
   show$("tossResult");
   show$("tossChoice");
 
-  $("batChoice").disabled = false;
-  $("bowlChoice").disabled = false;
+  // Only the toss-winning team gets the decision buttons.
+  $("batChoice").style.display =
+    mySide === winnerSide ? "" : "none";
+
+  $("bowlChoice").style.display =
+    mySide === winnerSide ? "" : "none";
 
   await saveRoom();
 }
@@ -824,17 +830,31 @@ function startSync() {
       renderPlayers();
 
       if (remote.toss && !remote.match) {
-        show$("tossView");
-        hide$("roomView");
+  show$("tossView");
+  hide$("roomView");
 
-        $("tossResult").textContent =
-          remote.toss.result + "! " +
-          (remote.toss.winner === "A"
-            ? remote.teamA
-            : remote.teamB) + " won the toss.";
+  const winnerSide = remote.toss.winner;
 
-        show$("tossResult");
-      }
+  $("tossResult").textContent =
+    remote.toss.result + "! " +
+    (winnerSide === "A"
+      ? remote.teamA
+      : remote.teamB) + " won the toss.";
+
+  show$("tossResult");
+
+  if (!remote.toss.decision) {
+    show$("tossChoice");
+
+    $("batChoice").style.display =
+      mySide === winnerSide ? "" : "none";
+
+    $("bowlChoice").style.display =
+      mySide === winnerSide ? "" : "none";
+  } else {
+    hide$("tossChoice");
+  }
+}
 
       if (remote.match) {
         show$("gameView");
