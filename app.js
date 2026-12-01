@@ -26,6 +26,28 @@ async function api(path, options = {}) {
     }
   });
 
+  const text = await response.text();
+
+  let data = null;
+  if (text.trim()) {
+    try {
+      data = JSON.parse(text);
+    } catch (e) {
+      data = text;
+    }
+  }
+
+  if (!response.ok) {
+    throw new Error(
+      typeof data === "object" && data !== null
+        ? JSON.stringify(data)
+        : (data || `HTTP ${response.status}`)
+    );
+  }
+
+  return data;
+};
+
   if (!response.ok) {
     const error = await response.text();
     throw new Error(error);
