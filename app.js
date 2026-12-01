@@ -204,18 +204,46 @@ function renderPlayers(side) {
 
 $("createRoom").onclick = async () => {
   const r = {
-    code: code(),
-    name: $("roomName").value.trim() || "Six Cricket Room",
-    teamA: $("teamA").value.trim() || "Team A",
-    teamB: $("teamB").value.trim() || "Team B",
-    overs: +$("overs").value,
-    playersA: [],
-    playersB: [],
-    captainA: null,
-    captainB: null,
-    created: Date.now(),
-    status: "waiting"
+    room_code: code(),
+    host_name: $("teamA").value.trim() || "Team A",
+    guest_name: $("teamB").value.trim() || "Team B",
+    overs: Number($("overs").value),
+    status: "waiting",
+    game_state: {}
   };
+
+  try {
+    const response = await fetch(SUPABASE_URL + "/rest/v1/rooms", {
+      method: "POST",
+      headers: {
+        ...headers,
+        "Prefer": "return=representation"
+      },
+      body: JSON.stringify(r)
+    });
+
+    const text = await response.text();
+
+    if (!response.ok) {
+      alert("Database error: " + text);
+      return;
+    }
+
+    const created = JSON.parse(text);
+
+    if (!created || created.length === 0) {
+      alert("Room insert succeeded but no room data was returned.");
+      return;
+    }
+
+    currentRoom = created[0];
+    alert("Room created successfully! Code: " + currentRoom.room_code);
+    renderRoom();
+
+  } catch (err) {
+    alert("Room creation error: " + err.message);
+  }
+};;
 
   currentRoom = r;
 
