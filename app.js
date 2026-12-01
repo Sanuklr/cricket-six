@@ -3,6 +3,7 @@ const SUPABASE_KEY = "sb_publishable_hhQtZ7-F9iLWMzivfRJuEQ_RNPV8Fau";
 const $ = id => document.getElementById(id);
 
 let currentRoom = null;
+let mySide = null; // "A" for host, "B" for guest
 let tossWinner = null;
 let batting = null;
 let bowling = null;
