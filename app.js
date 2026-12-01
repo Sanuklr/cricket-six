@@ -318,7 +318,6 @@ async function setCaptain(side) {
   renderPlayers();
   await saveRoom();
 }
-
 $("copyCode").onclick = async () => {
   try {
     await navigator.clipboard.writeText(currentRoom.code);
@@ -430,7 +429,13 @@ async function startMatch(decision) {
     innings1Wickets: null,
     innings1Balls: null,
     matchOver: false,
-    commentary: "Match started!"
+    commentary: "Match started!",
+    pending: {
+      batter: null,
+      bowler: null
+    },
+    ballId: 0,
+    resolving: false
   };
 
   currentRoom.status = "playing";
@@ -459,6 +464,7 @@ function loadMatchState() {
   matchOver = m.matchOver;
 
   $("commentary").textContent = m.commentary || "";
+
   updateScore();
   buildButtons();
 }
@@ -468,73 +474,159 @@ function buildButtons() {
 
   if (matchOver) return;
 
+  const battingSide = batting === currentRoom.teamA ? "A" : "B";
+  const bowlingSide = bowling === currentRoom.teamA ? "A" : "B";
+
+  const isBatting = mySide === battingSide;
+  const isBowling = mySide === bowlingSide;
+
+  const pending = currentRoom.match.pending || {
+    batter: null,
+    bowler: null
+  };
+
+  let role = isBatting ? "BAT" : isBowling ? "BOWL" : null;
+
+  if (!role) {
+    $("digitButtons").innerHTML =
+      "<p>You are not participating in this room.</p>";
+    return;
+  }
+
+  const submitted = role === "BAT"
+    ? pending.batter !== null
+    : pending.bowler !== null;
+
+  if (submitted) {
+    $("digitButtons").innerHTML =
+      `<p>You have submitted your ${role === "BAT" ? "batting" : "bowling"} number. Waiting for the other player...</p>`;
+    return;
+  }
+
+  $("digitButtons").innerHTML =
+    `<p>${role === "BAT" ? "Choose your batting number" : "Choose your bowling number"}</p>`;
+
   for (let i = 1; i <= 6; i++) {
     const button = document.createElement("button");
 
     button.textContent = i;
     button.className = "digit";
-    button.onclick = () => playBall(i);
+    button.onclick = () => submitNumber(i, role);
 
     $("digitButtons").appendChild(button);
   }
 }
-
-async function playBall(batter) {
+async function submitNumber(number, role) {
   if (!currentRoom || !currentRoom.match) return;
-
   if (matchOver) return;
 
-  const battingSide = batting === currentRoom.teamA ? "A" : "B";
+  const match = currentRoom.match;
 
-  if (mySide !== battingSide) {
-    return alert("It is the batting team's turn.");
+  if (!match.pending) {
+    match.pending = {
+      batter: null,
+      bowler: null
+    };
   }
 
-  const bowler = Math.floor(Math.random() * 6) + 1;
+  const battingSide = match.batting === currentRoom.teamA ? "A" : "B";
+  const bowlingSide = match.bowling === currentRoom.teamA ? "A" : "B";
 
-  balls++;
+  if (role === "BAT" && mySide !== battingSide) return;
+  if (role === "BOWL" && mySide !== bowlingSide) return;
+
+  if (role === "BAT" && match.pending.batter !== null) return;
+  if (role === "BOWL" && match.pending.bowler !== null) return;
+
+  match.pending[role === "BAT" ? "batter" : "bowler"] = number;
+
+  match.commentary =
+    role === "BAT"
+      ? "Batting number submitted. Waiting for bowling..."
+      : "Bowling number submitted. Waiting for batting...";
+
+  await saveRoom();
+
+  loadMatchState();
+
+  await tryResolveBall();
+}
+
+async function tryResolveBall() {
+  if (!currentRoom || !currentRoom.match) return;
+
+  const match = currentRoom.match;
+
+  if (!match.pending) return;
+
+  if (
+    match.pending.batter === null ||
+    match.pending.bowler === null
+  ) {
+    return;
+  }
+
+  // Only Team A host resolves the completed ball.
+  if (mySide !== "A") return;
+
+  // Prevent duplicate local resolution.
+  if (match.resolving) return;
+
+  match.resolving = true;
+
+  const batter = match.pending.batter;
+  const bowler = match.pending.bowler;
+
+  match.pending = {
+    batter: null,
+    bowler: null
+  };
+
+  match.ballId = (match.ballId || 0) + 1;
+
+  match.balls++;
 
   if (batter === bowler) {
-    wickets++;
+    match.wickets++;
 
-    $("commentary").textContent =
+    match.commentary =
       `Batter: ${batter} | Bowler: ${bowler} — WICKET!`;
-
   } else {
-    scoreRuns += batter;
+    match.score += batter;
 
-    $("commentary").textContent =
+    match.commentary =
       `Batter: ${batter} | Bowler: ${bowler} — ${batter} runs!`;
   }
 
+  // Update local variables.
+  batting = match.batting;
+  bowling = match.bowling;
+  scoreRuns = match.score;
+  wickets = match.wickets;
+  balls = match.balls;
+  innings = match.innings;
+  target = match.target;
+
+  match.resolving = false;
+
   updateScore();
 
-  if (innings === 2 && scoreRuns >= target) {
-    finishMatch(batting + " won!");
+  if (match.innings === 2 && match.score >= match.target) {
+    await finishMatch(match.batting + " won!");
     return;
   }
 
-  if (wickets >= 10 || balls >= currentRoom.overs * 6) {
-    endInnings();
+  if (
+    match.wickets >= 10 ||
+    match.balls >= currentRoom.overs * 6
+  ) {
+    await endInnings();
     return;
   }
 
-  updateSharedMatch();
   await saveRoom();
-}
 
-function updateSharedMatch() {
-  if (!currentRoom.match) return;
-
-  currentRoom.match.batting = batting;
-  currentRoom.match.bowling = bowling;
-  currentRoom.match.score = scoreRuns;
-  currentRoom.match.wickets = wickets;
-  currentRoom.match.balls = balls;
-  currentRoom.match.innings = innings;
-  currentRoom.match.target = target;
-  currentRoom.match.matchOver = matchOver;
-  currentRoom.match.commentary = $("commentary").textContent;
+  loadMatchState();
 }
 
 function updateScore() {
@@ -558,33 +650,44 @@ function updateScore() {
 }
 
 async function endInnings() {
-  if (innings === 1) {
-    currentRoom.match.innings1Score = scoreRuns;
-    currentRoom.match.innings1Wickets = wickets;
-    currentRoom.match.innings1Balls = balls;
+  const match = currentRoom.match;
 
-    target = scoreRuns + 1;
+  if (match.innings === 1) {
+    match.innings1Score = match.score;
+    match.innings1Wickets = match.wickets;
+    match.innings1Balls = match.balls;
 
-    innings = 2;
+    match.target = match.score + 1;
 
-    const oldBatting = batting;
-    batting = bowling;
-    bowling = oldBatting;
+    match.innings = 2;
 
+    const oldBatting = match.batting;
+
+    match.batting = match.bowling;
+    match.bowling = oldBatting;
+
+    match.score = 0;
+    match.wickets = 0;
+    match.balls = 0;
+
+    match.pending = {
+      batter: null,
+      bowler: null
+    };
+
+    match.commentary =
+      "First innings completed. Target: " + match.target;
+
+    match.matchOver = false;
+
+    batting = match.batting;
+    bowling = match.bowling;
     scoreRuns = 0;
     wickets = 0;
     balls = 0;
-
-    currentRoom.match.target = target;
-    currentRoom.match.innings = 2;
-    currentRoom.match.batting = batting;
-    currentRoom.match.bowling = bowling;
-    currentRoom.match.score = 0;
-    currentRoom.match.wickets = 0;
-    currentRoom.match.balls = 0;
-
-    $("commentary").textContent =
-      "First innings completed. Target: " + target;
+    innings = 2;
+    target = match.target;
+    matchOver = false;
 
     updateScore();
 
@@ -593,45 +696,42 @@ async function endInnings() {
     $("nextInnings").onclick = async () => {
       hide$("nextInnings");
 
-      matchOver = false;
-
-      updateSharedMatch();
       await saveRoom();
 
-      buildButtons();
+      loadMatchState();
     };
 
-    updateSharedMatch();
     await saveRoom();
 
   } else {
-    finishMatch(
-      currentRoom.match.innings1Score > scoreRuns
-        ? bowling + " won!"
-        : currentRoom.match.innings1Score === scoreRuns
+    await finishMatch(
+      match.innings1Score > match.score
+        ? match.bowling + " won!"
+        : match.innings1Score === match.score
           ? "Match tied!"
-          : batting + " won!"
+          : match.batting + " won!"
     );
   }
 }
 
 async function finishMatch(message) {
+  if (!currentRoom || !currentRoom.match) return;
+
+  currentRoom.match.matchOver = true;
   matchOver = true;
 
   $("result").textContent = "🏆 " + message;
   show$("result");
 
+  currentRoom.match.commentary = "Match completed!";
   $("commentary").textContent = "Match completed!";
 
   currentRoom.status = "completed";
 
-  updateSharedMatch();
-
   await saveRoom();
 
-  buildButtons();
+  loadMatchState();
 }
-
 $("joinRoom").onclick = async () => {
   const name = $("joinName").value.trim();
   const code = $("joinCode").value.trim().toUpperCase();
@@ -717,9 +817,6 @@ function startSync() {
 
       const remote = row.game_state;
 
-      // Don't replace room state if this device's own update
-      // is being made. Re-read the shared room periodically.
-
       if (remote.host_id !== currentRoom.host_id) return;
 
       currentRoom = remote;
@@ -737,12 +834,6 @@ function startSync() {
             : remote.teamB) + " won the toss.";
 
         show$("tossResult");
-
-        if (remote.toss.decision) {
-          hide$("tossView");
-          show$("gameView");
-          loadMatchState();
-        }
       }
 
       if (remote.match) {
@@ -751,6 +842,11 @@ function startSync() {
         hide$("tossView");
 
         loadMatchState();
+
+        // Host attempts to resolve the ball if both numbers are submitted.
+        if (mySide === "A") {
+          await tryResolveBall();
+        }
 
         if (remote.match.matchOver) {
           show$("result");
