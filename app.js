@@ -1,4 +1,5 @@
-
+const SUPABASE_URL = "https://tecggtayjlajtyrjtpau.supabase.co";
+const SUPABASE_KEY = "sb_publishable_hhQtZ7-F9iLWMzivfRJuEQ_RNPV8Fau";
 const $ = id => document.getElementById(id);
 
 let currentRoom = null;
