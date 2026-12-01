@@ -1,6 +1,16 @@
 const SUPABASE_URL = "https://tecggtayjlajtyrjtpau.supabase.co";
 const SUPABASE_KEY = "sb_publishable_hhQtZ7-F9iLWMzivfRJuEQ_RNPV8Fau";
 const $ = id => document.getElementById(id);
+function getPlayerId() {
+  let id = localStorage.getItem("six_player_id");
+
+  if (!id) {
+    id = crypto.randomUUID();
+    localStorage.setItem("six_player_id", id);
+  }
+
+  return id;
+}
 
 let currentRoom = null;
 let mySide = null; // "A" for host, "B" for guest
@@ -39,9 +49,10 @@ function hide(element) {
 async function createRoom() {
   const code = makeCode();
 
-  const room = {
-    code,
-    name: $("roomName").value.trim() || "Six Cricket Room",
+ const room = {
+  code,
+  host_id: getPlayerId(),
+  name: $("roomName").value.trim() || "Six Cricket Room",
     teamA: $("teamA").value.trim() || "Team A",
     teamB: $("teamB").value.trim() || "Team B",
     overs: Number($("overs").value) || 5,
@@ -93,18 +104,23 @@ $("createRoom").onclick = createRoom;
 function openRoom(room) {
   currentRoom = room;
 
-  show($("roomView"));
-  hide($("tossView"));
-  hide($("gameView"));
+  show$("roomView");
+  hide$("tossView");
+  hide$("gameView");
 
   $("roomCodeDisplay").textContent = room.code;
   $("roomTitle").textContent = room.name;
   $("teamNameA").textContent = room.teamA;
   $("teamNameB").textContent = room.teamB;
 
+  const isHost = room.host_id === getPlayerId();
+
+  document.querySelectorAll(".host-control").forEach(el => {
+    el.style.display = isHost ? "" : "none";
+  });
+
   renderPlayers();
 }
-
 function renderPlayers() {
   if (!currentRoom) return;
 
