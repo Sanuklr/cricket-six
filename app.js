@@ -35,7 +35,7 @@ function hide(element) {
   element.classList.add("hidden");
 }
 
-function createRoom() {
+async function createRoom() {
   const code = makeCode();
 
   const room = {
@@ -52,13 +52,41 @@ function createRoom() {
     status: "waiting"
   };
 
-  rooms[code] = room;
-  currentRoom = room;
-  saveRooms();
+  try {
+    const response = await fetch(SUPABASE_URL + "/rest/v1/rooms", {
+      method: "POST",
+      headers: {
+        apikey: SUPABASE_KEY,
+        Authorization: "Bearer " + SUPABASE_KEY,
+        "Content-Type": "application/json",
+        Prefer: "return=representation"
+      },
+      body: JSON.stringify({
+        room_code: code,
+        host_name: room.teamA,
+        guest_name: room.teamB,
+        overs: room.overs,
+        status: "waiting",
+        game_state: room
+      })
+    });
 
-  openRoom(room);
+    if (!response.ok) {
+      const errorText = await response.text();
+      throw new Error(errorText);
+    }
+
+    rooms[code] = room;
+    currentRoom = room;
+    saveRooms();
+
+    openRoom(room);
+
+  } catch (error) {
+    alert("Room creation failed: " + error.message);
+    console.error(error);
+  }
 }
-
 $("createRoom").onclick = createRoom;
 
 function openRoom(room) {
