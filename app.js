@@ -32,6 +32,23 @@ async function api(path, options = {}) {
     throw new Error(text || `HTTP ${response.status}`);
   }
 
+  if (!text) {
+    return null;
+  }
+
+  try {
+    return JSON.parse(text);
+  } catch {
+    return text;
+  }
+};
+
+  const text = await response.text();
+
+  if (!response.ok) {
+    throw new Error(text || `HTTP ${response.status}`);
+  }
+
   if (!text) return null;
 
   try {
