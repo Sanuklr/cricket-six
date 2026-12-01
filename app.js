@@ -350,7 +350,7 @@ function finishMatch(message) {
   $("commentary").textContent = "Match completed!";
 }
 
-$("joinRoom").onclick = () => {
+$("joinRoom").onclick = async () => {
   const name = $("joinName").value.trim();
   const code = $("joinCode").value.trim().toUpperCase();
 
@@ -358,11 +358,22 @@ $("joinRoom").onclick = () => {
     return alert("Enter your name and room code.");
   }
 
-  if (!rooms[code]) {
-    return alert("Room not found in this browser.");
-  }
+  try {
+    const result = await api(
+      `rooms?room_code=eq.${encodeURIComponent(code)}&select=*`
+    );
 
-  openRoom(rooms[code]);
+    if (!result || !Array.isArray(result) || result.length === 0) {
+      return alert("Room not found. Check the room code.");
+    }
+
+    const roomData = result[0];
+
+    openRoom(roomData.game_state || roomData);
+  } catch (error) {
+    console.error("Join room error:", error);
+    alert("Unable to join room: " + error.message);
+  }
 };
 
 document.querySelectorAll("[data-tab]").forEach(button => {
