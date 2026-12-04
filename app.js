@@ -339,52 +339,55 @@ $("startToss").onclick = async () => {
   }
 
   currentRoom.status = "toss";
+  currentRoom.toss = null;
 
   await saveRoom();
 
   show$("tossView");
   hide$("gameView");
+  hide$("roomView");
 
   $("tossInfo").textContent =
-    currentRoom.captainA + " vs " +
-    currentRoom.captainB + " — Team A choose Heads or Tails.";
+    "Team B: Choose Heads or Tails!";
+    
+  hide$("tossChoice");
 };
 
 $("heads").onclick = () => doToss("Heads");
 $("tails").onclick = () => doToss("Tails");
 
 async function doToss(choice) {
-  if (mySide !== "A") {
-    return alert("Only the host can conduct the toss.");
+  if (mySide !== "B") {
+    return alert("Only the guest player can choose Heads or Tails.");
+  }
+
+  if (!currentRoom || currentRoom.status !== "toss") return;
+
+  if (currentRoom.toss) {
+    return alert("Toss has already been completed.");
   }
 
   const result = Math.random() < 0.5 ? "Heads" : "Tails";
 
   currentRoom.toss = {
-    result,
-    choice,
-    winner: result === choice ? "A" : "B",
+    result: result,
+    choice: choice,
+    winner: result === choice ? "B" : "A",
     decision: null
   };
 
   const winnerSide = currentRoom.toss.winner;
 
-  tossWinner = winnerSide === "A"
-    ? currentRoom.teamA
-    : currentRoom.teamB;
+  const winnerTeam =
+    winnerSide === "A" ? currentRoom.teamA : currentRoom.teamB;
 
   $("tossResult").textContent =
-    result + "! " + tossWinner + " won the toss.";
+    result + "! " + winnerTeam + " won the toss.";
+
+  $("tossInfo").textContent = "Toss completed!";
 
   show$("tossResult");
-  show$("tossChoice");
-
-  // Only the toss-winning team gets the decision buttons.
-  $("batChoice").style.display =
-    mySide === winnerSide ? "" : "none";
-
-  $("bowlChoice").style.display =
-    mySide === winnerSide ? "" : "none";
+  hide$("tossChoice");
 
   await saveRoom();
 }
@@ -829,30 +832,50 @@ function startSync() {
 
       renderPlayers();
 
-      if (remote.toss && !remote.match) {
+    if (remote.status === "toss" && !remote.match) {
   show$("tossView");
   hide$("roomView");
+  hide$("gameView");
 
-  const winnerSide = remote.toss.winner;
+  if (!remote.toss) {
+    $("tossInfo").textContent =
+      mySide === "B"
+        ? "Your turn! Choose Heads or Tails."
+        : "Waiting for Team B to choose Heads or Tails...";
 
-  $("tossResult").textContent =
-    remote.toss.result + "! " +
-    (winnerSide === "A"
-      ? remote.teamA
-      : remote.teamB) + " won the toss.";
+    $("heads").style.display = mySide === "B" ? "" : "none";
+    $("tails").style.display = mySide === "B" ? "" : "none";
 
-  show$("tossResult");
-
-  if (!remote.toss.decision) {
-    show$("tossChoice");
-
-    $("batChoice").style.display =
-      mySide === winnerSide ? "" : "none";
-
-    $("bowlChoice").style.display =
-      mySide === winnerSide ? "" : "none";
-  } else {
+    hide$("tossResult");
     hide$("tossChoice");
+
+  } else {
+    const winnerSide = remote.toss.winner;
+
+    const winnerTeam =
+      winnerSide === "A" ? remote.teamA : remote.teamB;
+
+    $("tossInfo").textContent = "Toss completed!";
+
+    $("tossResult").textContent =
+      remote.toss.result + "! " + winnerTeam + " won the toss.";
+
+    show$("tossResult");
+
+    $("heads").style.display = "none";
+    $("tails").style.display = "none";
+
+    if (!remote.toss.decision) {
+      show$("tossChoice");
+
+      $("batChoice").style.display =
+        mySide === winnerSide ? "" : "none";
+
+      $("bowlChoice").style.display =
+        mySide === winnerSide ? "" : "none";
+    } else {
+      hide$("tossChoice");
+    }
   }
 }
 
